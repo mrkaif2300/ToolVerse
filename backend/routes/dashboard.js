@@ -267,6 +267,181 @@ router.post('/sample-data', authenticateToken, async (req, res) => {
   }
 });
 
+// GET /api/dashboard/favorite-tools - Get favorite/most used tools
+router.get('/favorite-tools', authenticateToken, async (req, res) => {
+  try {
+    const userId = req.user.id;
+
+    if (!supabaseAdmin) {
+      return res.status(500).json({ error: 'Database configuration error' });
+    }
+
+    // Get favorite tools with usage count
+    const { data: favoriteTools } = await supabaseAdmin
+      .from('favorite_tools')
+      .select('tool_id, tools(id, name, icon, category)')
+      .eq('user_id', userId);
+
+    // Get usage count for each favorite tool
+    const toolsWithUsage = await Promise.all(
+      (favoriteTools || []).map(async (fav) => {
+        const { count } = await supabaseAdmin
+          .from('tool_analytics')
+          .select('*', { count: 'exact', head: true })
+          .eq('tool_id', fav.tool_id)
+          .eq('user_id', userId)
+          .eq('event_type', 'use');
+
+        return {
+          name: fav.tools.name,
+          icon: fav.tools.icon || '🛠️',
+          usage: `${count || 0} times`,
+          category: fav.tools.category
+        };
+      })
+    );
+
+    res.json({ tools: toolsWithUsage.slice(0, 4) });
+  } catch (error) {
+    console.error('Favorite tools fetch error:', error);
+    res.status(500).json({ error: 'Failed to fetch favorite tools' });
+  }
+});
+
+// POST /api/dashboard/favorite-tools/:toolIdentifier - Toggle favorite tool
+router.post('/favorite-tools/:toolIdentifier', authenticateToken, async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const { toolIdentifier } = req.params;
+
+    if (!supabaseAdmin) {
+      return res.status(500).json({ error: 'Database configuration error' });
+    }
+
+    // For built-in tools, use the identifier as the tool_id
+    const toolId = toolIdentifier;
+
+    // Check if already favorited
+    const { data: existing } = await supabaseAdmin
+      .from('favorite_tools')
+      .select('id')
+      .eq('user_id', userId)
+      .eq('tool_id', toolId)
+      .single();
+
+    if (existing) {
+      // Remove from favorites
+      await supabaseAdmin
+        .from('favorite_tools')
+        .delete()
+        .eq('user_id', userId)
+        .eq('tool_id', toolId);
+      
+      res.json({ message: 'Removed from favorites', isFavorite: false });
+    } else {
+      // Add to favorites
+      await supabaseAdmin
+        .from('favorite_tools')
+        .insert({ user_id: userId, tool_id: toolId });
+      
+      res.json({ message: 'Added to favorites', isFavorite: true });
+    }
+  } catch (error) {
+    console.error('Toggle favorite error:', error);
+    res.status(500).json({ error: 'Failed to toggle favorite' });
+  }
+});
+
+// GET /api/dashboard/notifications - Get recent notifications
+router.get('/notifications', authenticateToken, async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const notifications = [];
+
+    if (!supabaseAdmin) {
+      return res.status(500).json({ error: 'Database configuration error' });
+    }
+
+    // Get recent clients (new inquiries)
+    const { data: recentClients } = await supabaseAdmin
+      .from('clients')
+      .select('name, inquiry_date, inquiry_status')
+      .eq('user_id', userId)
+      .eq('inquiry_status', 'new')
+      .order('inquiry_date', { ascending: false })
+      .limit(3);
+
+    recentClients?.forEach(client => {
+      const timeAgo = getTimeAgo(new Date(client.inquiry_date));
+      notifications.push({
+        message: `New client inquiry from ${client.name}`,
+        time: timeAgo,
+        type: 'client',
+        timestamp: client.inquiry_date
+      });
+    });
+
+    // Get recent project updates
+    const { data: recentProjects } = await supabaseAdmin
+      .from('projects')
+      .select('name, status, updated_at')
+      .eq('user_id', userId)
+      .order('updated_at', { ascending: false })
+      .limit(3);
+
+    recentProjects?.forEach(project => {
+      if (project.status === 'completed') {
+        const timeAgo = getTimeAgo(new Date(project.updated_at));
+        notifications.push({
+          message: `Project '${project.name}' has been completed`,
+          time: timeAgo,
+          type: 'project',
+          timestamp: project.updated_at
+        });
+      }
+    });
+
+    // Get recent paid invoices
+    const { data: recentInvoices } = await supabaseAdmin
+      .from('invoices')
+      .select('invoice_number, status, updated_at')
+      .eq('user_id', userId)
+      .eq('status', 'paid')
+      .order('updated_at', { ascending: false })
+      .limit(2);
+
+    recentInvoices?.forEach(invoice => {
+      const timeAgo = getTimeAgo(new Date(invoice.updated_at));
+      notifications.push({
+        message: `Invoice ${invoice.invoice_number} has been paid`,
+        time: timeAgo,
+        type: 'invoice',
+        timestamp: invoice.updated_at
+      });
+    });
+
+    // Sort by timestamp and limit to 5
+    notifications.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+    const limitedNotifications = notifications.slice(0, 5).map(({ timestamp, ...rest }) => rest);
+
+    res.json({ notifications: limitedNotifications });
+  } catch (error) {
+    console.error('Notifications fetch error:', error);
+    res.status(500).json({ error: 'Failed to fetch notifications' });
+  }
+});
+
+// Helper function to calculate time ago
+function getTimeAgo(date) {
+  const seconds = Math.floor((new Date() - date) / 1000);
+  
+  if (seconds < 60) return 'just now';
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} minutes ago`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)} hours ago`;
+  if (seconds < 604800) return `${Math.floor(seconds / 86400)} days ago`;
+  return `${Math.floor(seconds / 604800)} weeks ago`;
+}
+
 // POST /api/dashboard/productivity - Add daily productivity metrics
 router.post('/productivity', authenticateToken, async (req, res) => {
   try {

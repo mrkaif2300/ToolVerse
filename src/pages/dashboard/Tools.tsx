@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/hooks/useAuth";
 import { 
   Search, 
   FileText, 
@@ -27,7 +28,8 @@ import {
   Zap,
   Paintbrush,
   Settings,
-  Scissors
+  Scissors,
+  Star
 } from "lucide-react";
 
 // Professional Tools Collection
@@ -1127,10 +1129,43 @@ const PDFToPPT = () => (
 const Tools = () => {
   const navigate = useNavigate();
   const { toolId } = useParams();
+  const { session } = useAuth();
+  const { toast } = useToast();
   const [selectedTool, setSelectedTool] = useState<any>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+  const [favorites, setFavorites] = useState<Set<string>>(new Set());
+
+  const toggleFavorite = async (toolId: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    
+    try {
+      const response = await fetch(`http://localhost:3001/api/dashboard/favorite-tools/${toolId}`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${session?.access_token}`,
+          'Content-Type': 'application/json',
+        },
+      });
+
+      const result = await response.json();
+      
+      if (result.isFavorite) {
+        setFavorites(prev => new Set([...prev, toolId]));
+        toast({ title: "⭐ Added to favorites" });
+      } else {
+        setFavorites(prev => {
+          const newSet = new Set(prev);
+          newSet.delete(toolId);
+          return newSet;
+        });
+        toast({ title: "Removed from favorites" });
+      }
+    } catch (error) {
+      toast({ title: "Failed to update favorite", variant: "destructive" });
+    }
+  };
 
   useEffect(() => {
     if (toolId) {
@@ -1416,6 +1451,7 @@ const Tools = () => {
                       <div className="flex items-start justify-between">
                         <div className="flex items-center gap-3">
                           <div className="p-3 rounded-xl bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 group-hover:from-blue-100 group-hover:to-indigo-100 dark:group-hover:from-blue-800/30 dark:group-hover:to-indigo-800/30 transition-colors">
+                            <IconComponent className="h-6 w-6 text-blue-600 dark:text-blue-400" />
                           </div>
                           <div className="flex-1">
                             <CardTitle className="text-lg font-semibold text-gray-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
@@ -1423,6 +1459,14 @@ const Tools = () => {
                             </CardTitle>
                           </div>
                         </div>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={(e) => toggleFavorite(tool.id, e)}
+                          className="h-8 w-8 p-0"
+                        >
+                          <Star className={`h-4 w-4 ${favorites.has(tool.id) ? 'fill-yellow-400 text-yellow-400' : 'text-gray-400'}`} />
+                        </Button>
                       </div>
                       <p className="text-sm text-gray-600 dark:text-gray-400 mt-2 leading-relaxed">
                         {tool.description}

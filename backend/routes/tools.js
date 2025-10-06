@@ -376,4 +376,76 @@ function isEntryPoint(filename) {
   return entryPoints.includes(filename.toLowerCase());
 }
 
+// ============================================================================
+// FAVORITE TOOLS OPERATIONS
+// ============================================================================
+
+// GET /api/tools/favorites - Get user's favorite tools
+router.get('/favorites', async (req, res) => {
+  try {
+    const userId = req.user.id;
+    
+    const result = await db.query(`
+      SELECT t.*, ft.created_at as favorited_at
+      FROM tools t
+      INNER JOIN favorite_tools ft ON t.id = ft.tool_id
+      WHERE ft.user_id = $1 AND t.status = 'active'
+      ORDER BY ft.created_at DESC
+    `, [userId]);
+    
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching favorite tools:', error);
+    res.status(500).json({ error: 'Failed to fetch favorite tools' });
+  }
+});
+
+// POST /api/tools/:id/favorite - Add tool to favorites
+router.post('/:id/favorite', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const userId = req.user.id;
+    
+    // Check if tool exists and is accessible
+    const tool = await db.getOne(
+      'SELECT * FROM tools WHERE id = $1 AND (user_id = $2 OR is_public = true) AND status = \'active\'',
+      [id, userId]
+    );
+    
+    if (!tool) {
+      return res.status(404).json({ error: 'Tool not found' });
+    }
+    
+    // Use INSERT ... ON CONFLICT to handle duplicates
+    await db.query(`
+      INSERT INTO favorite_tools (user_id, tool_id)
+      VALUES ($1, $2)
+      ON CONFLICT (user_id, tool_id) DO NOTHING
+    `, [userId, id]);
+    
+    res.json({ message: 'Tool added to favorites' });
+  } catch (error) {
+    console.error('Error adding tool to favorites:', error);
+    res.status(500).json({ error: 'Failed to add tool to favorites' });
+  }
+});
+
+// DELETE /api/tools/:id/favorite - Remove tool from favorites
+router.delete('/:id/favorite', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const userId = req.user.id;
+    
+    await db.query(
+      'DELETE FROM favorite_tools WHERE user_id = $1 AND tool_id = $2',
+      [userId, id]
+    );
+    
+    res.json({ message: 'Tool removed from favorites' });
+  } catch (error) {
+    console.error('Error removing tool from favorites:', error);
+    res.status(500).json({ error: 'Failed to remove tool from favorites' });
+  }
+});
+
 module.exports = router;

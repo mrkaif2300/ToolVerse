@@ -15,6 +15,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { useDashboardStats, useDashboardNotifications, useFavoriteTools } from "@/hooks/useDashboard";
 import { 
   FileText, 
   Users, 
@@ -25,63 +26,23 @@ import {
   Brain,
   Zap,
   FolderOpen,
-  Bell
+  Bell,
+  Loader2
 } from "lucide-react";
 
-const recentProjects = [
-  { 
-    id: 1, 
-    name: "Brand Redesign", 
-    client: "Tech Corp", 
-    status: "In Progress", 
-    progress: 75,
-    dueDate: "Dec 15, 2024" 
-  },
-  { 
-    id: 2, 
-    name: "Website Development", 
-    client: "Startup Hub", 
-    status: "Review", 
-    progress: 90,
-    dueDate: "Dec 20, 2024" 
-  },
-  { 
-    id: 3, 
-    name: "Marketing Campaign", 
-    client: "Fashion Co", 
-    status: "Planning", 
-    progress: 25,
-    dueDate: "Jan 5, 2025" 
-  },
-];
 
-const favoriteTools = [
-  { name: "PDF Merger", icon: FileText, usage: "127 times" },
-  { name: "AI Content Generator", icon: Brain, usage: "89 times" },
-  { name: "Invoice Creator", icon: FileText, usage: "76 times" },
-  { name: "Document Converter", icon: Zap, usage: "54 times" },
-];
 
-const recentNotifications = [
-  { 
-    message: "New client inquiry from Sarah Johnson", 
-    time: "2 hours ago", 
-    type: "client" 
-  },
-  { 
-    message: "Project 'Brand Redesign' milestone completed", 
-    time: "4 hours ago", 
-    type: "project" 
-  },
-  { 
-    message: "Invoice #INV-001 has been paid", 
-    time: "1 day ago", 
-    type: "invoice" 
-  },
-];
+
+
+
 
 // Main Dashboard Home Component
 const DashboardHome = () => {
+  const { data: statsData, loading: statsLoading } = useDashboardStats();
+  const { data: notifications, loading: notificationsLoading } = useDashboardNotifications();
+  const { data: favoriteTools, loading: toolsLoading } = useFavoriteTools();
+  const recentProjects = statsData?.projects?.recent || [];
+
   return (
     <div className="space-y-6">
       {/* Welcome Banner */}
@@ -104,47 +65,55 @@ const DashboardHome = () => {
             </Button>
           </CardHeader>
           <CardContent>
-            <div className="space-y-4">
-              {recentProjects.map((project) => (
-                <div 
-                  key={project.id}
-                  className="flex items-center justify-between p-4 rounded-lg border bg-card/50 hover:bg-card transition-colors"
-                >
-                  <div className="flex-1">
-                    <div className="flex items-center justify-between mb-2">
-                      <h4 className="font-medium">{project.name}</h4>
-                      <Badge 
-                        variant={
-                          project.status === "In Progress" ? "default" :
-                          project.status === "Review" ? "secondary" : 
-                          "outline"
-                        }
-                      >
-                        {project.status}
-                      </Badge>
-                    </div>
-                    <div className="flex items-center text-sm text-muted-foreground">
-                      <Users className="mr-1 h-3 w-3" />
-                      <span className="mr-4">{project.client}</span>
-                      <Calendar className="mr-1 h-3 w-3" />
-                      <span>{project.dueDate}</span>
-                    </div>
-                    <div className="mt-2">
-                      <div className="flex items-center justify-between text-xs mb-1">
-                        <span>Progress</span>
-                        <span>{project.progress}%</span>
+            {statsLoading ? (
+              <div className="flex items-center justify-center py-8">
+                <Loader2 className="h-6 w-6 animate-spin" />
+              </div>
+            ) : recentProjects.length === 0 ? (
+              <div className="text-center py-8 text-muted-foreground">
+                <p>No projects yet</p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {recentProjects.map((project) => (
+                  <div 
+                    key={project.id}
+                    className="flex items-center justify-between p-4 rounded-lg border bg-card/50 hover:bg-card transition-colors"
+                  >
+                    <div className="flex-1">
+                      <div className="flex items-center justify-between mb-2">
+                        <h4 className="font-medium">{project.name}</h4>
+                        <Badge 
+                          variant={
+                            project.status === "in_progress" ? "default" :
+                            project.status === "completed" ? "secondary" : 
+                            "outline"
+                          }
+                        >
+                          {project.status.replace('_', ' ')}
+                        </Badge>
                       </div>
-                      <div className="w-full bg-muted rounded-full h-2">
-                        <div 
-                          className="gradient-primary h-2 rounded-full"
-                          style={{ width: `${project.progress}%` }}
-                        />
+                      <div className="flex items-center text-sm text-muted-foreground">
+                        <Calendar className="mr-1 h-3 w-3" />
+                        <span>{new Date(project.due_date).toLocaleDateString()}</span>
+                      </div>
+                      <div className="mt-2">
+                        <div className="flex items-center justify-between text-xs mb-1">
+                          <span>Progress</span>
+                          <span>{project.progress_percentage}%</span>
+                        </div>
+                        <div className="w-full bg-muted rounded-full h-2">
+                          <div 
+                            className="gradient-primary h-2 rounded-full"
+                            style={{ width: `${project.progress_percentage}%` }}
+                          />
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </CardContent>
         </Card>
         
@@ -157,19 +126,29 @@ const DashboardHome = () => {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="space-y-4">
-              {recentNotifications.map((notification, index) => (
-                <div key={index} className="flex items-start space-x-3">
-                  <div className="w-2 h-2 bg-primary rounded-full mt-2 flex-shrink-0" />
-                  <div className="flex-1">
-                    <p className="text-sm">{notification.message}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {notification.time}
-                    </p>
+            {notificationsLoading ? (
+              <div className="flex items-center justify-center py-8">
+                <Loader2 className="h-6 w-6 animate-spin" />
+              </div>
+            ) : notifications.length === 0 ? (
+              <div className="text-center py-8 text-muted-foreground">
+                <p>No notifications</p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {notifications.map((notification, index) => (
+                  <div key={index} className="flex items-start space-x-3">
+                    <div className="w-2 h-2 bg-primary rounded-full mt-2 flex-shrink-0" />
+                    <div className="flex-1">
+                      <p className="text-sm">{notification.message}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {notification.time}
+                      </p>
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>
@@ -183,23 +162,33 @@ const DashboardHome = () => {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            {favoriteTools.map((tool, index) => (
-              <div 
-                key={index}
-                className="p-4 rounded-lg border bg-card/50 hover:bg-card hover-lift cursor-pointer group"
-              >
-                <div className="flex items-center justify-between mb-3">
-                  <div className="h-10 w-10 rounded-lg bg-gradient-to-br from-primary to-accent flex items-center justify-center group-hover:scale-110 transition-transform">
-                    <tool.icon className="h-5 w-5 text-white" />
+          {toolsLoading ? (
+            <div className="flex items-center justify-center py-8">
+              <Loader2 className="h-6 w-6 animate-spin" />
+            </div>
+          ) : favoriteTools.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">
+              <p>No tools used yet</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+              {favoriteTools.map((tool, index) => (
+                <div 
+                  key={index}
+                  className="p-4 rounded-lg border bg-card/50 hover:bg-card hover-lift cursor-pointer group"
+                >
+                  <div className="flex items-center justify-between mb-3">
+                    <div className="h-10 w-10 rounded-lg bg-gradient-to-br from-primary to-accent flex items-center justify-center group-hover:scale-110 transition-transform text-2xl">
+                      {tool.icon}
+                    </div>
+                    <ArrowUpRight className="h-4 w-4 text-muted-foreground group-hover:text-foreground" />
                   </div>
-                  <ArrowUpRight className="h-4 w-4 text-muted-foreground group-hover:text-foreground" />
+                  <h4 className="font-medium mb-1">{tool.name}</h4>
+                  <p className="text-xs text-muted-foreground">{tool.usage}</p>
                 </div>
-                <h4 className="font-medium mb-1">{tool.name}</h4>
-                <p className="text-xs text-muted-foreground">{tool.usage}</p>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>

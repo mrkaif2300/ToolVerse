@@ -202,15 +202,101 @@ export const useTools = () => {
     },
   });
 
+  // Fetch favorite tools
+  const { data: favoriteTools = [], isLoading: isLoadingFavorites } = useQuery({
+    queryKey: ["favorite-tools"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('favorite_tools')
+        .select(`
+          *,
+          tools!inner(*)
+        `)
+        .eq('tools.status', 'active')
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        throw new Error(`Failed to fetch favorite tools: ${error.message}`);
+      }
+
+      return data?.map(fav => fav.tools) || [];
+    },
+  });
+
+  // Add tool to favorites
+  const addToFavorites = useMutation({
+    mutationFn: async (toolId: string) => {
+      const { error } = await supabase
+        .from('favorite_tools')
+        .insert([{ tool_id: toolId }]);
+
+      if (error) {
+        throw new Error(`Failed to add to favorites: ${error.message}`);
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["favorite-tools"] });
+      toast({
+        title: "✅ Success",
+        description: "Tool added to favorites",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "❌ Error",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Remove tool from favorites
+  const removeFromFavorites = useMutation({
+    mutationFn: async (toolId: string) => {
+      const { error } = await supabase
+        .from('favorite_tools')
+        .delete()
+        .eq('tool_id', toolId);
+
+      if (error) {
+        throw new Error(`Failed to remove from favorites: ${error.message}`);
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["favorite-tools"] });
+      toast({
+        title: "✅ Success",
+        description: "Tool removed from favorites",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "❌ Error",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Check if tool is favorited
+  const isToolFavorited = (toolId: string) => {
+    return favoriteTools.some(tool => tool.id === toolId);
+  };
+
   return {
     tools,
     allTools,
+    favoriteTools,
     isLoading,
     isLoadingAll,
+    isLoadingFavorites,
     error,
     addTool,
     updateTool,
     deleteTool,
+    addToFavorites,
+    removeFromFavorites,
+    isToolFavorited,
     uploadToolFile,
   };
 };

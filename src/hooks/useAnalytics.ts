@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useWebSocket } from '../services/websocket';
+import { supabase } from '@/lib/supabase';
 
 export interface AnalyticsSummary {
   monthlyRevenue: {
@@ -72,7 +72,7 @@ export const useAnalytics = () => {
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
-  const { isConnected, subscribe, unsubscribe } = useWebSocket();
+  const [isConnected, setIsConnected] = useState(false);
 
   const fetchAnalyticsSummary = useCallback(async () => {
     try {
@@ -186,24 +186,45 @@ export const useAnalytics = () => {
     }
   }, [fetchAnalyticsSummary, fetchRevenueTrends, fetchClientGrowth, fetchRecentActivity]);
 
-  // Handle real-time updates
-  const handleAnalyticsUpdate = useCallback((data: any) => {
-    console.log('Analytics update received:', data);
-    
-    // Refresh all data when we receive an update
-    fetchAllData();
-  }, [fetchAllData]);
-
-  // Subscribe to WebSocket updates
+  // Subscribe to Supabase Realtime updates
   useEffect(() => {
-    if (isConnected) {
-      subscribe('analytics_update', handleAnalyticsUpdate);
-      
-      return () => {
-        unsubscribe('analytics_update', handleAnalyticsUpdate);
-      };
-    }
-  }, [isConnected, subscribe, unsubscribe, handleAnalyticsUpdate]);
+    const token = localStorage.getItem('auth_token');
+    if (!token) return;
+
+    // Create channels for real-time updates
+    const clientsChannel = supabase
+      .channel('clients-changes')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'clients' }, () => {
+        console.log('Clients updated');
+        fetchAllData();
+      })
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') setIsConnected(true);
+      });
+
+    const projectsChannel = supabase
+      .channel('projects-changes')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'projects' }, () => {
+        console.log('Projects updated');
+        fetchAllData();
+      })
+      .subscribe();
+
+    const invoicesChannel = supabase
+      .channel('invoices-changes')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'invoices' }, () => {
+        console.log('Invoices updated');
+        fetchAllData();
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(clientsChannel);
+      supabase.removeChannel(projectsChannel);
+      supabase.removeChannel(invoicesChannel);
+      setIsConnected(false);
+    };
+  }, [fetchAllData]);
 
   // Initial data fetch
   useEffect(() => {

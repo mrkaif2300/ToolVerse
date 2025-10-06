@@ -174,6 +174,111 @@ export const useDashboardStats = () => {
   return { data, loading, error, refetch };
 };
 
+export const useFavoriteTools = () => {
+  const [data, setData] = useState<Array<{
+    name: string;
+    icon: string;
+    usage: string;
+    category: string;
+  }>>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const { session } = useAuth();
+
+  const fetchTools = async () => {
+    if (!session?.access_token) {
+      setLoading(false);
+      return;
+    }
+
+    try {
+      setLoading(true);
+      setError(null);
+
+      const response = await fetch('/api/dashboard/favorite-tools', {
+        headers: {
+          'Authorization': `Bearer ${session.access_token}`,
+          'Content-Type': 'application/json',
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to fetch favorite tools');
+      }
+
+      const result = await response.json();
+      setData(result.tools || []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'An error occurred');
+      console.error('Favorite tools fetch error:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchTools();
+  }, [session?.access_token]);
+
+  const refetch = () => {
+    fetchTools();
+  };
+
+  return { data, loading, error, refetch };
+};
+
+export const useDashboardNotifications = () => {
+  const [data, setData] = useState<Array<{
+    message: string;
+    time: string;
+    type: string;
+  }>>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const { session } = useAuth();
+
+  const fetchNotifications = async () => {
+    if (!session?.access_token) {
+      setLoading(false);
+      return;
+    }
+
+    try {
+      setLoading(true);
+      setError(null);
+
+      const response = await fetch('/api/dashboard/notifications', {
+        headers: {
+          'Authorization': `Bearer ${session.access_token}`,
+          'Content-Type': 'application/json',
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to fetch notifications');
+      }
+
+      const result = await response.json();
+      setData(result.notifications || []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'An error occurred');
+      console.error('Notifications fetch error:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchNotifications();
+  }, [session?.access_token]);
+
+  const refetch = () => {
+    fetchNotifications();
+  };
+
+  return { data, loading, error, refetch };
+};
+
 export const useDashboardSettings = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
